@@ -1,0 +1,71 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[polish]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+
+\title{Opis projektu: Interpreter i parser maszyny RAM}
+\author{}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section{Cel projektu}
+
+Celem projektu jest implementacja interpretera i parsera dla maszyny RAM (Random Access Machine) w języku programowania Rust. Maszyna RAM jest teoretycznym modelem obliczeniowym służącym do analizy złożoności algorytmów. Projekt zakłada stworzenie kompletnego systemu umożliwiającego wykonywanie programów napisanych w kodzie RAM, zgodnie ze specyfikacją maszyny RAM.
+
+\section{Architektura maszyny RAM}
+
+Maszyna RAM składa się z następujących komponentów:
+\begin{itemize}
+    \item \textbf{Pamięć} -- nieskończona seria komórek przechowujących dowolnie duże liczby całkowite, ponumerowane od zera. Komórka o indeksie 0 jest akumulatorem używanym w operacjach arytmetycznych.
+    \item \textbf{Tasma wejściowa} -- nieskończona taśma do odczytu danych, z głowicą początkowo ustawioną nad pierwszą komórką.
+    \item \textbf{Tasma wyjściowa} -- nieskończona taśma do zapisu wyników, z głowicą początkowo ustawioną nad pierwszą komórką.
+    \item \textbf{Procesor} -- jednostka wykonująca instrukcje programu, pamiętająca numer aktualnie wykonywanej linii.
+    \item \textbf{Program} -- sekwencja linii zawierających instrukcje kodu RAM.
+\end{itemize}
+
+\section{Specyfikacja kodu RAM}
+
+Kod RAM składa się z instrukcji, z których każda zawiera kod operacji oraz adres (operandum lub etykietę). Dostępne są trzy typy adresowania:
+\begin{itemize}
+    \item \texttt{=x} -- bezpośrednia wartość (liczba całkowita x)
+    \item \texttt{x} -- adresowanie bezpośrednie (wartość z komórki pamięci o indeksie x)
+    \item \texttt{\textasciicircum x} -- adresowanie pośrednie (wartość z komórki o indeksie będącym wartością komórki x)
+\end{itemize}
+
+Instrukcje kodu RAM obejmują: \texttt{LOAD}, \texttt{STORE}, \texttt{ADD}, \texttt{SUB}, \texttt{MULT}, \texttt{DIV}, \texttt{READ}, \texttt{WRITE}, \texttt{JUMP}, \texttt{JGTZ}, \texttt{JZERO} oraz \texttt{HALT}. Program może zawierać etykiety używane w instrukcjach skoku.
+
+\section{Zakres implementacji}
+
+Projekt obejmuje implementację następujących komponentów:
+
+\begin{itemize}
+    \item \textbf{Parser} -- analiza składniowa kodu źródłowego maszyny RAM, rozpoznawanie instrukcji, operandów i etykiet, weryfikacja poprawności składniowej oraz budowa reprezentacji wewnętrznej programu.
+    
+    \item \textbf{Interpreter} -- wykonanie programu na maszynie RAM, symulacja pamięci (z akumulatorem), taśm wejściowej i wyjściowej, oraz realizacja wszystkich instrukcji zgodnie z semantyką maszyny RAM. Interpreter obsługuje operacje arytmetyczne, operacje na pamięci i taśmach, instrukcje warunkowe i skoki.
+    
+    \item \textbf{Obsługa błędów} -- wykrywanie i raportowanie błędów składniowych, błędów wykonania (np. dzielenie przez zero, odczyt z pustej taśmy wejściowej, odwołania do nieprawidłowych adresów pamięci) oraz innych sytuacji wyjątkowych.
+    
+    \item \textbf{Analiza złożoności} -- opcjonalna implementacja mechanizmu obliczania złożoności czasowej i pamięciowej programów według kryterium zuniformizowanego i logarytmicznego.
+\end{itemize}
+
+\section{Technologie i narzędzia}
+
+Projekt będzie zrealizowany w języku Rust, wykorzystując jego zalety w zakresie bezpieczeństwa pamięci, wydajności oraz zarządzania błędami. Planowane jest wykorzystanie narzędzi do parsowania (np. biblioteki do parsowania lub ręczna implementacja parsera) oraz struktur danych odpowiednich do reprezentacji programu i stanu maszyny RAM (pamięć, taśmy, procesor). Ze względu na wymaganie obsługi dowolnie dużych liczb całkowitych, konieczne będzie wykorzystanie odpowiednich typów danych (np. \texttt{BigInt}).
+
+Dodatkowo projekt będzie kompilowany do WebAssembly (WASM), co umożliwi uruchamianie interpretera maszyny RAM w przeglądarce internetowej. Wymaga to odpowiedniej konfiguracji narzędzi buildowych (np. \texttt{wasm-pack}) oraz dostosowania kodu do ograniczeń środowiska WebAssembly, zachowując przy tym pełną funkcjonalność interpretera i parsera.
+
+\section{Struktura projektu}
+
+Projekt będzie zorganizowany w moduły odpowiadające poszczególnym komponentom systemu: moduł parsera, moduł interpretera, moduł reprezentacji danych (maszyna RAM, instrukcje, operand), moduł obsługi błędów oraz moduł analizy złożoności. Dodatkowo przewidziane są testy jednostkowe oraz przykładowe programy demonstrujące działanie systemu (np. dodawanie, silnia, największy wspólny dzielnik).
+
+Projekt będzie wspierał kompilację do dwóch formatów: natywnego (dla systemów operacyjnych) oraz WebAssembly (dla uruchomienia w przeglądarce). Wymaga to odpowiedniej konfiguracji projektu oraz ewentualnego wydzielenia interfejsu API kompatybilnego z WebAssembly, umożliwiającego interakcję z kodem JavaScript po stronie przeglądarki.
+
+\end{document}

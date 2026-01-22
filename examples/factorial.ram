@@ -1,0 +1,17 @@
+# Program obliczający silnię
+READ 1
+LOAD =1
+STORE 2
+STORE 3
+petla: LOAD 1
+SUB 2
+JZERO koniec
+LOAD 2 #test comment
+ADD =1
+STORE 2
+LOAD 3
+MULT 2
+STORE 3
+JUMP petla
+koniec: WRITE 3
+HALT

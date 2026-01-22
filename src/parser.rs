@@ -1,0 +1,53 @@
+use std::collections::HashMap;
+use crate::instruction::Instruction;
+use crate::error::{RamError, Result};
+
+#[derive(Debug, Clone)]
+pub struct Program {
+    pub instructions: Vec<Instruction>,
+    pub labels: HashMap<String, usize>,
+}
+
+impl Program {
+    pub fn parse(source: &str) -> Result<Self> {
+        let lines: Vec<&str> = source.lines().collect();
+        let mut instructions = Vec::new();
+        let mut labels = HashMap::new();
+        let mut label_to_line = HashMap::new();
+
+        for (line_num, line) in lines.iter().enumerate() {
+            match Instruction::parse(line) {
+                Some(Ok((label, instruction))) => {
+                    if let Some(lbl) = label {
+                        label_to_line.insert(lbl, instructions.len());
+                    }
+                    instructions.push(instruction);
+                }
+                Some(Err(msg)) => {
+                    return Err(RamError::ParseError {
+                        line: line_num + 1,
+                        message: msg,
+                    });
+                }
+                None => {
+                    continue;
+                }
+            }
+        }
+
+        for instruction in instructions.iter() {
+            match instruction {
+                Instruction::Jump(label) | Instruction::Jgtz(label) | Instruction::Jzero(label) => {
+                    if let Some(&target_line) = label_to_line.get(label) {
+                        labels.insert(label.clone(), target_line);
+                    } else {
+                        return Err(RamError::LabelNotFound(label.clone()));
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        Ok(Program { instructions, labels })
+    }
+}
