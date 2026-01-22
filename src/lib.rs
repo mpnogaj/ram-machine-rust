@@ -7,6 +7,7 @@ mod interpreter;
 
 use wasm_bindgen::prelude::*;
 use js_sys;
+use std::collections::HashSet;
 use crate::parser::Program;
 use crate::interpreter::Interpreter;
 use num_bigint::BigInt;
@@ -14,6 +15,8 @@ use num_bigint::BigInt;
 #[wasm_bindgen]
 pub struct RamMachine {
     interpreter: Option<Interpreter>,
+    breakpoints: std::collections::HashSet<usize>,
+    is_debugging: bool,
 }
 
 #[wasm_bindgen]
@@ -22,7 +25,35 @@ impl RamMachine {
     pub fn new() -> RamMachine {
         RamMachine {
             interpreter: None,
+            breakpoints: std::collections::HashSet::new(),
+            is_debugging: false,
         }
+    }
+
+    #[wasm_bindgen]
+    pub fn set_breakpoint(&mut self, line: usize) {
+        self.breakpoints.insert(line);
+    }
+
+    #[wasm_bindgen]
+    pub fn remove_breakpoint(&mut self, line: usize) {
+        self.breakpoints.remove(&line);
+    }
+
+    #[wasm_bindgen]
+    pub fn clear_breakpoints(&mut self) {
+        self.breakpoints.clear();
+    }
+
+    #[wasm_bindgen]
+    pub fn get_breakpoints(&self) -> js_sys::Array {
+        let array = js_sys::Array::new();
+        let mut sorted: Vec<usize> = self.breakpoints.iter().cloned().collect();
+        sorted.sort();
+        for line in sorted {
+            array.push(&JsValue::from(line as u32));
+        }
+        array
     }
 
     #[wasm_bindgen]
@@ -72,6 +103,41 @@ impl RamMachine {
     }
 
     #[wasm_bindgen]
+    pub fn step(&mut self) -> std::result::Result<bool, JsValue> {
+        let interpreter = match self.interpreter.as_mut() {
+            Some(i) => i,
+            None => return Err(JsValue::from_str("Program not loaded")),
+        };
+        
+        match interpreter.step(&self.breakpoints) {
+            Ok(continuing) => Ok(continuing),
+            Err(e) => Err(JsValue::from_str(&format!("{}", e))),
+        }
+    }
+
+    #[wasm_bindgen]
+    pub fn continue_execution(&mut self) -> std::result::Result<bool, JsValue> {
+        let interpreter = match self.interpreter.as_mut() {
+            Some(i) => i,
+            None => return Err(JsValue::from_str("Program not loaded")),
+        };
+        
+        match interpreter.run_until_breakpoint(&self.breakpoints) {
+            Ok(continuing) => Ok(continuing),
+            Err(e) => Err(JsValue::from_str(&format!("{}", e))),
+        }
+    }
+
+    #[wasm_bindgen]
+    pub fn get_current_line(&self) -> std::result::Result<usize, JsValue> {
+        let interpreter = match &self.interpreter {
+            Some(i) => i,
+            None => return Err(JsValue::from_str("Program not loaded")),
+        };
+        Ok(interpreter.get_pc())
+    }
+
+    #[wasm_bindgen]
     pub fn get_memory(&self) -> std::result::Result<js_sys::Array, JsValue> {
         let interpreter = match &self.interpreter {
             Some(i) => i,
@@ -89,6 +155,33 @@ impl RamMachine {
         }
         
         Ok(array)
+    }
+
+    #[wasm_bindgen]
+    pub fn get_output(&self) -> std::result::Result<js_sys::Array, JsValue> {
+        let interpreter = match &self.interpreter {
+            Some(i) => i,
+            None => return Err(JsValue::from_str("Program not loaded")),
+        };
+        
+        let output = interpreter.get_output();
+        let array = js_sys::Array::new();
+        
+        for value in output {
+            array.push(&JsValue::from_str(&value.to_string()));
+        }
+        
+        Ok(array)
+    }
+
+    #[wasm_bindgen]
+    pub fn stop(&mut self) -> std::result::Result<(), JsValue> {
+        let interpreter = match self.interpreter.as_mut() {
+            Some(i) => i,
+            None => return Err(JsValue::from_str("Program not loaded")),
+        };
+        interpreter.stop();
+        Ok(())
     }
 }
 

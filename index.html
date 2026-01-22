@@ -47,6 +47,12 @@
             font-size: 14px;
             resize: vertical;
             box-sizing: border-box;
+            line-height: 24px;
+        }
+        #program {
+            border-left: none;
+            border-top-left-radius: 0;
+            border-bottom-left-radius: 0;
         }
         button {
             background-color: #4CAF50;
@@ -129,6 +135,112 @@
             background-color: #fff3cd !important;
             font-weight: bold;
         }
+        .program-editor {
+            position: relative;
+        }
+        .program-lines {
+            display: flex;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+        .line-numbers {
+            background-color: #f0f0f0;
+            padding: 10px 8px;
+            border: 1px solid #ddd;
+            border-right: 2px solid #ddd;
+            border-top-left-radius: 4px;
+            border-bottom-left-radius: 4px;
+            user-select: none;
+            min-width: 40px;
+            text-align: right;
+            color: #666;
+        }
+        .line-number {
+            padding: 2px 4px;
+            cursor: pointer;
+            min-height: 20px;
+            line-height: 20px;
+        }
+        .line-number:hover {
+            background-color: #e0e0e0;
+        }
+        .line-number.breakpoint {
+            background-color: #ffcdd2;
+            color: #c62828;
+            font-weight: bold;
+        }
+        .line-number.current {
+            background-color: #c8e6c9;
+            color: #2e7d32;
+            font-weight: bold;
+        }
+        .line-number.breakpoint.current {
+            background-color: #ff8a80;
+            color: #b71c1c;
+        }
+        .code-content {
+            flex: 1;
+            padding: 10px;
+            white-space: pre;
+            overflow-x: auto;
+        }
+        .debug-controls {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .debug-controls button {
+            flex: 1;
+            margin-top: 0;
+        }
+        .btn-step {
+            background-color: #2196F3;
+        }
+        .btn-step:hover {
+            background-color: #1976D2;
+        }
+        .btn-step:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+        .btn-continue {
+            background-color: #FF9800;
+        }
+        .btn-continue:hover {
+            background-color: #F57C00;
+        }
+        .btn-continue:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+        #runFullSpeedBtn {
+            background-color: #9C27B0;
+        }
+        #runFullSpeedBtn:hover {
+            background-color: #7B1FA2;
+        }
+        #runFullSpeedBtn:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+        .btn-stop {
+            background-color: #f44336;
+        }
+        .btn-stop:hover {
+            background-color: #d32f2f;
+        }
+        .btn-stop:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+        .current-line-info {
+            background-color: #e8f5e9;
+            padding: 8px;
+            border-radius: 4px;
+            margin-top: 10px;
+            font-family: 'Courier New', monospace;
+        }
     </style>
 </head>
 <body>
@@ -137,7 +249,12 @@
     <div class="container">
         <div class="panel">
             <label for="program">Program (RAM Code):</label>
-            <textarea id="program" placeholder="READ 0&#10;READ 1&#10;ADD 1&#10;WRITE 0"></textarea>
+            <div class="program-editor">
+                <div class="program-lines">
+                    <div class="line-numbers" id="lineNumbers"></div>
+                    <textarea id="program" placeholder="READ 0&#10;READ 1&#10;ADD 1&#10;WRITE 0" oninput="updateLineNumbers()"></textarea>
+                </div>
+            </div>
         </div>
         
         <div class="panel">
@@ -146,7 +263,16 @@
         </div>
         
         <div class="panel full-width">
-            <button id="runBtn" onclick="runProgram()">Run Program</button>
+            <div style="display: flex; gap: 10px;">
+                <button id="runBtn" onclick="runProgram()" style="flex: 1;">Run Program</button>
+                <button id="runFullSpeedBtn" onclick="runProgramFullSpeed()" style="flex: 1;">Run Full Speed</button>
+            </div>
+            <div class="debug-controls">
+                <button id="stepBtn" class="btn-step" onclick="stepProgram()" disabled>Step</button>
+                <button id="continueBtn" class="btn-continue" onclick="continueProgram()" disabled>Continue</button>
+                <button id="stopBtn" class="btn-stop" onclick="stopProgram()" disabled>Stop</button>
+            </div>
+            <div id="currentLineInfo" class="current-line-info" style="display: none;"></div>
             <div id="error" class="error" style="display: none;"></div>
             <div id="info" class="info" style="display: none;"></div>
         </div>
@@ -183,6 +309,29 @@
 
         let machine = null;
         let wasmInitialized = false;
+        let breakpoints = new Set();
+        let isDebugging = false;
+
+        window.updateLineNumbers = function() {
+            const programText = document.getElementById('program').value;
+            const lines = programText.split('\n');
+            const lineNumbersDiv = document.getElementById('lineNumbers');
+            lineNumbersDiv.innerHTML = '';
+            
+            for (let i = 0; i < lines.length; i++) {
+                const lineNum = document.createElement('div');
+                lineNum.className = 'line-number';
+                lineNum.textContent = i + 1;
+                lineNum.dataset.line = i;
+                
+                if (breakpoints.has(i)) {
+                    lineNum.classList.add('breakpoint');
+                }
+                
+                lineNum.onclick = () => toggleBreakpoint(i);
+                lineNumbersDiv.appendChild(lineNum);
+            }
+        };
 
         async function initWasm() {
             if (!wasmInitialized) {
@@ -191,6 +340,72 @@
             }
             if (!machine) {
                 machine = new RamMachine();
+            }
+        }
+
+
+        function toggleBreakpoint(line) {
+            if (breakpoints.has(line)) {
+                breakpoints.delete(line);
+                if (machine) {
+                    machine.remove_breakpoint(line);
+                }
+            } else {
+                breakpoints.add(line);
+                if (machine) {
+                    machine.set_breakpoint(line);
+                }
+            }
+            updateLineNumbers();
+            refreshCurrentLine();
+        }
+
+        function refreshCurrentLine() {
+            if (!machine || !isDebugging) {
+                document.getElementById('currentLineInfo').style.display = 'none';
+                return;
+            }
+            
+            try {
+                const currentLine = machine.get_current_line();
+                const lineInfo = document.getElementById('currentLineInfo');
+                lineInfo.textContent = `Current line: ${currentLine + 1}`;
+                lineInfo.style.display = 'block';
+                
+                const lineNumbers = document.querySelectorAll('.line-number');
+                lineNumbers.forEach((ln, idx) => {
+                    ln.classList.remove('current');
+                    if (idx === currentLine) {
+                        ln.classList.add('current');
+                    }
+                });
+            } catch (e) {
+                console.error('Error getting current line:', e);
+            }
+        }
+
+        function refreshDebugView() {
+            if (!machine) return;
+            
+            try {
+                const memoryArray = machine.get_memory();
+                const memoryData = Array.from(memoryArray).map(cell => ({
+                    address: cell.address,
+                    value: cell.value
+                }));
+                updateMemoryView(memoryData);
+                refreshCurrentLine();
+                
+                try {
+                    const output = machine.get_output();
+                    const outputArray = Array.from(output).map(v => String(v));
+                    document.getElementById('output').textContent = outputArray.join(' ') || '(empty output)';
+                    document.getElementById('output').style.color = '#333';
+                } catch (e) {
+                    console.error('Error getting output:', e);
+                }
+            } catch (e) {
+                console.error('Error refreshing debug view:', e);
             }
         }
 
@@ -227,11 +442,13 @@
 
         window.runProgram = async function() {
             const runBtn = document.getElementById('runBtn');
+            const runFullSpeedBtn = document.getElementById('runFullSpeedBtn');
             const errorDiv = document.getElementById('error');
             const infoDiv = document.getElementById('info');
             const outputDiv = document.getElementById('output');
             
             runBtn.disabled = true;
+            runFullSpeedBtn.disabled = true;
             errorDiv.style.display = 'none';
             infoDiv.style.display = 'none';
             outputDiv.textContent = 'Running...';
@@ -248,6 +465,110 @@
 
                 machine.load_program(programText);
                 machine.set_input(inputText);
+                
+                machine.clear_breakpoints();
+                for (const bp of breakpoints) {
+                    machine.set_breakpoint(bp);
+                }
+                
+                if (breakpoints.size > 0) {
+                    isDebugging = true;
+                    document.getElementById('stepBtn').disabled = false;
+                    document.getElementById('continueBtn').disabled = false;
+                    document.getElementById('stopBtn').disabled = false;
+                    
+                    const continuing = machine.continue_execution();
+                    refreshDebugView();
+                    
+                    if (!continuing) {
+                        try {
+                            const memoryArray = machine.get_memory();
+                            const memoryData = Array.from(memoryArray).map(cell => ({
+                                address: cell.address,
+                                value: cell.value
+                            }));
+                            updateMemoryView(memoryData);
+                            
+                            try {
+                                const output = machine.get_output();
+                                const outputArray = Array.from(output).map(v => String(v));
+                                outputDiv.textContent = outputArray.join(' ') || '(empty output)';
+                            } catch (e) {
+                                outputDiv.textContent = '(empty output)';
+                            }
+                            outputDiv.style.color = '#333';
+                        } catch (e) {
+                            console.error('Error getting final state:', e);
+                        }
+                        isDebugging = false;
+                        document.getElementById('stepBtn').disabled = true;
+                        document.getElementById('continueBtn').disabled = true;
+                        document.getElementById('stopBtn').disabled = true;
+                        runBtn.disabled = false;
+                        runFullSpeedBtn.disabled = false;
+                        document.getElementById('currentLineInfo').style.display = 'none';
+                    }
+                } else {
+                    const result = machine.run();
+                    outputDiv.textContent = result || '(empty output)';
+                    outputDiv.style.color = '#333';
+                    
+                    try {
+                        const memoryArray = machine.get_memory();
+                        const memoryData = Array.from(memoryArray).map(cell => ({
+                            address: cell.address,
+                            value: cell.value
+                        }));
+                        updateMemoryView(memoryData);
+                    } catch (memError) {
+                        console.warn('Could not get memory view:', memError);
+                        updateMemoryView([]);
+                    }
+                    runBtn.disabled = false;
+                    runFullSpeedBtn.disabled = false;
+                    document.getElementById('stopBtn').disabled = true;
+                }
+                
+            } catch (error) {
+                errorDiv.textContent = 'Error: ' + error.message;
+                errorDiv.style.display = 'block';
+                outputDiv.textContent = 'Error occurred. See error message above.';
+                outputDiv.style.color = '#d32f2f';
+                console.error('Error:', error);
+                runBtn.disabled = false;
+                runFullSpeedBtn.disabled = false;
+                document.getElementById('stopBtn').disabled = true;
+            }
+        };
+
+        window.runProgramFullSpeed = async function() {
+            const runBtn = document.getElementById('runBtn');
+            const runFullSpeedBtn = document.getElementById('runFullSpeedBtn');
+            const errorDiv = document.getElementById('error');
+            const infoDiv = document.getElementById('info');
+            const outputDiv = document.getElementById('output');
+            
+            runBtn.disabled = true;
+            runFullSpeedBtn.disabled = true;
+            document.getElementById('stopBtn').disabled = false;
+            errorDiv.style.display = 'none';
+            infoDiv.style.display = 'none';
+            outputDiv.textContent = 'Running...';
+
+            try {
+                await initWasm();
+
+                const programText = document.getElementById('program').value;
+                const inputText = document.getElementById('input').value;
+
+                if (!programText.trim()) {
+                    throw new Error('Program cannot be empty');
+                }
+
+                machine.load_program(programText);
+                machine.set_input(inputText);
+                
+                machine.clear_breakpoints();
                 
                 const result = machine.run();
                 
@@ -274,6 +595,100 @@
                 console.error('Error:', error);
             } finally {
                 runBtn.disabled = false;
+                runFullSpeedBtn.disabled = false;
+                document.getElementById('stopBtn').disabled = true;
+            }
+        };
+
+        window.stepProgram = async function() {
+            if (!machine || !isDebugging) return;
+            
+            try {
+                const continuing = machine.step();
+                refreshDebugView();
+                
+                if (!continuing) {
+                    try {
+                        const output = machine.get_output();
+                        const outputArray = Array.from(output).map(v => String(v));
+                        document.getElementById('output').textContent = outputArray.join(' ') || '(empty output)';
+                    } catch (e) {
+                        console.error('Error getting output:', e);
+                    }
+                    isDebugging = false;
+                    document.getElementById('stepBtn').disabled = true;
+                    document.getElementById('continueBtn').disabled = true;
+                    document.getElementById('stopBtn').disabled = true;
+                    document.getElementById('runBtn').disabled = false;
+                    document.getElementById('runFullSpeedBtn').disabled = false;
+                    document.getElementById('currentLineInfo').style.display = 'none';
+                }
+            } catch (error) {
+                console.error('Step error:', error);
+                isDebugging = false;
+                document.getElementById('stepBtn').disabled = true;
+                document.getElementById('continueBtn').disabled = true;
+                document.getElementById('stopBtn').disabled = true;
+                document.getElementById('runBtn').disabled = false;
+                document.getElementById('runFullSpeedBtn').disabled = false;
+            }
+        };
+
+        window.continueProgram = async function() {
+            if (!machine || !isDebugging) return;
+            
+            try {
+                const continuing = machine.continue_execution();
+                refreshDebugView();
+                
+                if (!continuing) {
+                    try {
+                        const output = machine.get_output();
+                        const outputArray = Array.from(output).map(v => String(v));
+                        document.getElementById('output').textContent = outputArray.join(' ') || '(empty output)';
+                    } catch (e) {
+                        console.error('Error getting output:', e);
+                    }
+                    isDebugging = false;
+                    document.getElementById('stepBtn').disabled = true;
+                    document.getElementById('continueBtn').disabled = true;
+                    document.getElementById('stopBtn').disabled = true;
+                    document.getElementById('runBtn').disabled = false;
+                    document.getElementById('runFullSpeedBtn').disabled = false;
+                    document.getElementById('currentLineInfo').style.display = 'none';
+                }
+            } catch (error) {
+                console.error('Continue error:', error);
+                isDebugging = false;
+                document.getElementById('stepBtn').disabled = true;
+                document.getElementById('continueBtn').disabled = true;
+                document.getElementById('stopBtn').disabled = true;
+                document.getElementById('runBtn').disabled = false;
+                document.getElementById('runFullSpeedBtn').disabled = false;
+            }
+        };
+
+        window.stopProgram = async function() {
+            if (!machine) return;
+            
+            try {
+                machine.stop();
+                isDebugging = false;
+                
+                document.getElementById('stepBtn').disabled = true;
+                document.getElementById('continueBtn').disabled = true;
+                document.getElementById('stopBtn').disabled = true;
+                document.getElementById('runBtn').disabled = false;
+                document.getElementById('runFullSpeedBtn').disabled = false;
+                document.getElementById('currentLineInfo').style.display = 'none';
+                
+                try {
+                    refreshDebugView();
+                } catch (e) {
+                    console.error('Error refreshing view:', e);
+                }
+            } catch (error) {
+                console.error('Stop error:', error);
             }
         };
 
@@ -282,6 +697,7 @@
                 await initWasm();
                 document.getElementById('info').textContent = 'WASM module loaded successfully. Ready to run programs.';
                 document.getElementById('info').style.display = 'block';
+                updateLineNumbers();
             } catch (error) {
                 document.getElementById('error').textContent = 'Failed to load WASM module: ' + error.message;
                 document.getElementById('error').style.display = 'block';

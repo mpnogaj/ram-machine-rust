@@ -22,6 +22,7 @@ pub struct Interpreter {
     machine: Machine,
     program: Program,
     pc: usize,
+    should_stop: bool,
 }
 
 impl Interpreter {
@@ -30,11 +31,21 @@ impl Interpreter {
             machine: Machine::new(input_tape),
             program,
             pc: 0,
+            should_stop: false,
         }
     }
 
+    pub fn stop(&mut self) {
+        self.should_stop = true;
+    }
+
     pub fn run(&mut self) -> Result<()> {
+        self.should_stop = false;
         loop {
+            if self.should_stop {
+                break;
+            }
+            
             if self.pc >= self.program.instructions.len() {
                 break;
             }
@@ -148,6 +159,9 @@ impl Interpreter {
             Instruction::Halt => {
                 Ok(ControlFlow::Halt)
             }
+            Instruction::Noop => {
+                Ok(ControlFlow::Continue)
+            }
         }
     }
 
@@ -173,6 +187,87 @@ impl Interpreter {
 
     pub fn get_memory_view(&self) -> Vec<(usize, BigInt)> {
         self.machine.get_memory_view()
+    }
+
+    pub fn get_pc(&self) -> usize {
+        self.pc
+    }
+
+    pub fn step(&mut self, breakpoints: &std::collections::HashSet<usize>) -> Result<bool> {
+        if self.should_stop {
+            return Ok(false);
+        }
+        
+        if self.pc >= self.program.instructions.len() {
+            return Ok(false);
+        }
+
+        let instruction = &self.program.instructions[self.pc].clone();
+        
+        match self.execute_instruction(instruction)? {
+            ControlFlow::Continue => {
+                self.pc += 1;
+            }
+            ControlFlow::Jump(target) => {
+                self.pc = target;
+            }
+            ControlFlow::Halt => {
+                return Ok(false);
+            }
+        }
+
+        if self.should_stop {
+            return Ok(false);
+        }
+
+        if self.pc >= self.program.instructions.len() {
+            return Ok(false);
+        }
+
+        if breakpoints.contains(&self.pc) {
+            return Ok(true);
+        }
+
+        Ok(true)
+    }
+
+    pub fn run_until_breakpoint(&mut self, breakpoints: &std::collections::HashSet<usize>) -> Result<bool> {
+        self.should_stop = false;
+        loop {
+            if self.should_stop {
+                return Ok(false);
+            }
+            
+            if self.pc >= self.program.instructions.len() {
+                return Ok(false);
+            }
+
+            let instruction = &self.program.instructions[self.pc].clone();
+            
+            match self.execute_instruction(instruction)? {
+                ControlFlow::Continue => {
+                    self.pc += 1;
+                }
+                ControlFlow::Jump(target) => {
+                    self.pc = target;
+                }
+                ControlFlow::Halt => {
+                    return Ok(false);
+                }
+            }
+
+            if self.should_stop {
+                return Ok(false);
+            }
+
+            if self.pc >= self.program.instructions.len() {
+                return Ok(false);
+            }
+
+            if breakpoints.contains(&self.pc) {
+                return Ok(true);
+            }
+        }
     }
 }
 

@@ -30,7 +30,7 @@ impl Program {
                     });
                 }
                 None => {
-                    continue;
+                    instructions.push(Instruction::Noop);
                 }
             }
         }

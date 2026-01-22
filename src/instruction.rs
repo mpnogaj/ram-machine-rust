@@ -16,6 +16,7 @@ pub enum Instruction {
     Jgtz(String),
     Jzero(String),
     Halt,
+    Noop,
 }
 
 impl Instruction {
