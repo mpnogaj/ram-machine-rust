@@ -170,6 +170,10 @@ impl Interpreter {
     pub fn get_program(&self) -> Program {
         self.program.clone()
     }
+
+    pub fn get_memory_view(&self) -> Vec<(usize, BigInt)> {
+        self.machine.get_memory_view()
+    }
 }
 
 enum ControlFlow {

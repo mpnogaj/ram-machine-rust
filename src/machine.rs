@@ -55,4 +55,12 @@ impl Machine {
     pub fn get_output(&self) -> &[BigInt] {
         &self.output_tape
     }
+
+    pub fn get_memory_view(&self) -> Vec<(usize, BigInt)> {
+        let mut cells: Vec<(usize, BigInt)> = self.memory.iter()
+            .map(|(addr, value)| (*addr, value.clone()))
+            .collect();
+        cells.sort_by_key(|(addr, _)| *addr);
+        cells
+    }
 }

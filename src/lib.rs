@@ -6,6 +6,7 @@ mod parser;
 mod interpreter;
 
 use wasm_bindgen::prelude::*;
+use js_sys;
 use crate::parser::Program;
 use crate::interpreter::Interpreter;
 use num_bigint::BigInt;
@@ -68,6 +69,26 @@ impl RamMachine {
             .collect();
         
         Ok(output.join(" "))
+    }
+
+    #[wasm_bindgen]
+    pub fn get_memory(&self) -> std::result::Result<js_sys::Array, JsValue> {
+        let interpreter = match &self.interpreter {
+            Some(i) => i,
+            None => return Err(JsValue::from_str("Program not loaded")),
+        };
+        
+        let memory_view = interpreter.get_memory_view();
+        let array = js_sys::Array::new();
+        
+        for (addr, value) in memory_view {
+            let obj = js_sys::Object::new();
+            js_sys::Reflect::set(&obj, &JsValue::from_str("address"), &JsValue::from(addr as u32))?;
+            js_sys::Reflect::set(&obj, &JsValue::from_str("value"), &JsValue::from_str(&value.to_string()))?;
+            array.push(&obj);
+        }
+        
+        Ok(array)
     }
 }
 

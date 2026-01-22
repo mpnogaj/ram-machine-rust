@@ -91,6 +91,44 @@
             margin-top: 10px;
             font-size: 14px;
         }
+        .memory-view {
+            max-height: 400px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            background-color: #f9f9f9;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: 'Courier New', monospace;
+        }
+        th, td {
+            padding: 8px 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        th {
+            background-color: #4CAF50;
+            color: white;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        tr:hover {
+            background-color: #f5f5f5;
+        }
+        .address-col {
+            width: 100px;
+            font-weight: bold;
+        }
+        .value-col {
+            word-break: break-all;
+        }
+        .accumulator {
+            background-color: #fff3cd !important;
+            font-weight: bold;
+        }
     </style>
 </head>
 <body>
@@ -117,6 +155,27 @@
             <label for="output">Output Tape:</label>
             <div id="output" class="output">No output yet. Run a program to see results.</div>
         </div>
+        
+        <div class="panel full-width">
+            <label>Memory View:</label>
+            <div id="memory" class="memory-view">
+                <table>
+                    <thead>
+                        <tr>
+                            <th class="address-col">Address</th>
+                            <th class="value-col">Value</th>
+                        </tr>
+                    </thead>
+                    <tbody id="memoryBody">
+                        <tr>
+                            <td colspan="2" style="text-align: center; padding: 20px; color: #999;">
+                                No memory data. Run a program to see memory contents.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </div>
 
     <script type="module">
@@ -132,6 +191,37 @@
             }
             if (!machine) {
                 machine = new RamMachine();
+            }
+        }
+
+        function updateMemoryView(memoryArray) {
+            const memoryBody = document.getElementById('memoryBody');
+            memoryBody.innerHTML = '';
+            
+            if (memoryArray.length === 0) {
+                memoryBody.innerHTML = '<tr><td colspan="2" style="text-align: center; padding: 20px; color: #999;">Memory is empty.</td></tr>';
+                return;
+            }
+            
+            for (let i = 0; i < memoryArray.length; i++) {
+                const cell = memoryArray[i];
+                const row = document.createElement('tr');
+                
+                if (cell.address === 0) {
+                    row.classList.add('accumulator');
+                }
+                
+                const addrCell = document.createElement('td');
+                addrCell.className = 'address-col';
+                addrCell.textContent = cell.address;
+                row.appendChild(addrCell);
+                
+                const valueCell = document.createElement('td');
+                valueCell.className = 'value-col';
+                valueCell.textContent = cell.value;
+                row.appendChild(valueCell);
+                
+                memoryBody.appendChild(row);
             }
         }
 
@@ -163,6 +253,18 @@
                 
                 outputDiv.textContent = result || '(empty output)';
                 outputDiv.style.color = '#333';
+                
+                try {
+                    const memoryArray = machine.get_memory();
+                    const memoryData = Array.from(memoryArray).map(cell => ({
+                        address: cell.address,
+                        value: cell.value
+                    }));
+                    updateMemoryView(memoryData);
+                } catch (memError) {
+                    console.warn('Could not get memory view:', memError);
+                    updateMemoryView([]);
+                }
                 
             } catch (error) {
                 errorDiv.textContent = 'Error: ' + error.message;
