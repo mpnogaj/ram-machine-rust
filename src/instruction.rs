@@ -22,18 +22,18 @@ pub enum Instruction {
 impl Instruction {
     pub fn parse(line: &str) -> Option<Result<(Option<String>, Self), String>> {
         let line = line.trim();
-        
+
         if line.is_empty() || line.starts_with('#') {
             return None;
         }
-        
+
         let parts: Vec<&str> = line.split_whitespace().collect();
         if parts.is_empty() {
             return None;
         }
-        
+
         let (label, opcode, args) = if parts[0].ends_with(':') {
-            let label = parts[0][..parts[0].len()-1].to_string();
+            let label = parts[0][..parts[0].len() - 1].to_string();
             if parts.len() < 2 {
                 return Some(Err(format!("Missing instruction after label: {}", label)));
             }
@@ -41,7 +41,7 @@ impl Instruction {
         } else {
             (None, parts[0], &parts[1..])
         };
-        
+
         let instruction = match opcode.to_uppercase().as_str() {
             "LOAD" => {
                 if args.is_empty() {
@@ -60,13 +60,17 @@ impl Instruction {
                 if addr_str.starts_with('^') {
                     let addr = match addr_str[1..].parse::<usize>() {
                         Ok(a) => a,
-                        Err(_) => return Some(Err(format!("Invalid indirect address: {}", addr_str))),
+                        Err(_) => {
+                            return Some(Err(format!("Invalid indirect address: {}", addr_str)))
+                        }
                     };
                     Instruction::StoreIndirect(addr)
                 } else {
                     let addr = match addr_str.parse::<usize>() {
                         Ok(a) => a,
-                        Err(_) => return Some(Err(format!("Invalid direct address: {}", addr_str))),
+                        Err(_) => {
+                            return Some(Err(format!("Invalid direct address: {}", addr_str)))
+                        }
                     };
                     Instruction::Store(addr)
                 }
@@ -115,13 +119,17 @@ impl Instruction {
                 if addr_str.starts_with('^') {
                     let addr = match addr_str[1..].parse::<usize>() {
                         Ok(a) => a,
-                        Err(_) => return Some(Err(format!("Invalid indirect address: {}", addr_str))),
+                        Err(_) => {
+                            return Some(Err(format!("Invalid indirect address: {}", addr_str)))
+                        }
                     };
                     Instruction::ReadIndirect(addr)
                 } else {
                     let addr = match addr_str.parse::<usize>() {
                         Ok(a) => a,
-                        Err(_) => return Some(Err(format!("Invalid direct address: {}", addr_str))),
+                        Err(_) => {
+                            return Some(Err(format!("Invalid direct address: {}", addr_str)))
+                        }
                     };
                     Instruction::Read(addr)
                 }
@@ -153,14 +161,12 @@ impl Instruction {
                 }
                 Instruction::Jzero(args[0].to_string())
             }
-            "HALT" => {
-                Instruction::Halt
-            }
+            "HALT" => Instruction::Halt,
             _ => {
                 return Some(Err(format!("Unknown instruction: {}", opcode)));
             }
         };
-        
+
         Some(Ok((label, instruction)))
     }
 }

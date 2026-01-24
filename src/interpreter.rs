@@ -1,16 +1,18 @@
-use num_bigint::BigInt;
-use crate::machine::Machine;
+use crate::error::{RamError, Result};
 use crate::instruction::Instruction;
+use crate::machine::Machine;
 use crate::operand::Operand;
 use crate::parser::Program;
-use crate::error::{RamError, Result};
+use num_bigint::BigInt;
 
 fn bigint_to_usize(value: &BigInt) -> Result<usize> {
     if value < &BigInt::from(0) {
         let i64_val = value.to_string().parse::<i64>().unwrap_or(0);
         return Err(RamError::InvalidMemoryAddress(i64_val));
     }
-    let i64_val = value.to_string().parse::<i64>()
+    let i64_val = value
+        .to_string()
+        .parse::<i64>()
         .map_err(|_| RamError::InvalidMemoryAddress(0))?;
     if i64_val < 0 || i64_val > usize::MAX as i64 {
         return Err(RamError::InvalidMemoryAddress(i64_val));
@@ -39,19 +41,23 @@ impl Interpreter {
         self.should_stop = true;
     }
 
+    pub fn reset_stop_flag(&mut self) {
+        self.should_stop = false;
+    }
+
     pub fn run(&mut self) -> Result<()> {
         self.should_stop = false;
         loop {
             if self.should_stop {
                 break;
             }
-            
+
             if self.pc >= self.program.instructions.len() {
                 break;
             }
 
             let instruction = &self.program.instructions[self.pc].clone();
-            
+
             match self.execute_instruction(instruction)? {
                 ControlFlow::Continue => {
                     self.pc += 1;
@@ -132,14 +138,20 @@ impl Interpreter {
                 Ok(ControlFlow::Continue)
             }
             Instruction::Jump(label) => {
-                let target = *self.program.labels.get(label)
+                let target = *self
+                    .program
+                    .labels
+                    .get(label)
                     .ok_or_else(|| RamError::LabelNotFound(label.clone()))?;
                 Ok(ControlFlow::Jump(target))
             }
             Instruction::Jgtz(label) => {
                 let acc = self.machine.get_accumulator();
                 if acc > BigInt::from(0) {
-                    let target = *self.program.labels.get(label)
+                    let target = *self
+                        .program
+                        .labels
+                        .get(label)
                         .ok_or_else(|| RamError::LabelNotFound(label.clone()))?;
                     Ok(ControlFlow::Jump(target))
                 } else {
@@ -149,19 +161,18 @@ impl Interpreter {
             Instruction::Jzero(label) => {
                 let acc = self.machine.get_accumulator();
                 if acc == BigInt::from(0) {
-                    let target = *self.program.labels.get(label)
+                    let target = *self
+                        .program
+                        .labels
+                        .get(label)
                         .ok_or_else(|| RamError::LabelNotFound(label.clone()))?;
                     Ok(ControlFlow::Jump(target))
                 } else {
                     Ok(ControlFlow::Continue)
                 }
             }
-            Instruction::Halt => {
-                Ok(ControlFlow::Halt)
-            }
-            Instruction::Noop => {
-                Ok(ControlFlow::Continue)
-            }
+            Instruction::Halt => Ok(ControlFlow::Halt),
+            Instruction::Noop => Ok(ControlFlow::Continue),
         }
     }
 
@@ -193,17 +204,64 @@ impl Interpreter {
         self.pc
     }
 
+    pub fn should_stop(&self) -> bool {
+        self.should_stop
+    }
+
+    pub fn increment_pc(&mut self) {
+        self.pc += 1;
+    }
+
+    pub fn set_pc(&mut self, pc: usize) {
+        self.pc = pc;
+    }
+
+    pub fn run_chunk(&mut self, max_steps: usize) -> Result<(bool, usize)> {
+        let mut steps_executed = 0;
+        let mut finished = false;
+
+        while steps_executed < max_steps {
+            if self.should_stop {
+                break;
+            }
+
+            if self.pc >= self.program.instructions.len() {
+                finished = true;
+                break;
+            }
+
+            let instruction = &self.program.instructions[self.pc].clone();
+
+            match self.execute_instruction(instruction)? {
+                ControlFlow::Continue => {
+                    self.pc += 1;
+                }
+                ControlFlow::Jump(target) => {
+                    self.pc = target;
+                }
+                ControlFlow::Halt => {
+                    finished = true;
+                    break;
+                }
+            }
+
+            steps_executed += 1;
+        }
+
+        Ok((finished, steps_executed))
+    }
+
     pub fn step(&mut self, breakpoints: &std::collections::HashSet<usize>) -> Result<bool> {
         if self.should_stop {
             return Ok(false);
         }
-        
+
         if self.pc >= self.program.instructions.len() {
             return Ok(false);
         }
 
         let instruction = &self.program.instructions[self.pc].clone();
-        
+
         match self.execute_instruction(instruction)? {
             ControlFlow::Continue => {
                 self.pc += 1;
@@ -231,19 +289,22 @@ impl Interpreter {
         Ok(true)
     }
 
-    pub fn run_until_breakpoint(&mut self, breakpoints: &std::collections::HashSet<usize>) -> Result<bool> {
+    pub fn run_until_breakpoint(
+        &mut self,
+        breakpoints: &std::collections::HashSet<usize>,
+    ) -> Result<bool> {
         self.should_stop = false;
         loop {
             if self.should_stop {
                 return Ok(false);
             }
-            
+
             if self.pc >= self.program.instructions.len() {
                 return Ok(false);
             }
 
             let instruction = &self.program.instructions[self.pc].clone();
-            
+
             match self.execute_instruction(instruction)? {
                 ControlFlow::Continue => {
                     self.pc += 1;

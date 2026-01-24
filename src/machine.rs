@@ -1,6 +1,6 @@
+use crate::error::{RamError, Result};
 use num_bigint::BigInt;
 use std::collections::HashMap;
-use crate::error::{RamError, Result};
 
 #[derive(Debug, Clone)]
 pub struct Machine {
@@ -23,7 +23,10 @@ impl Machine {
     }
 
     pub fn get_accumulator(&self) -> BigInt {
-        self.memory.get(&0).cloned().unwrap_or_else(|| BigInt::from(0))
+        self.memory
+            .get(&0)
+            .cloned()
+            .unwrap_or_else(|| BigInt::from(0))
     }
 
     pub fn set_accumulator(&mut self, value: BigInt) {
@@ -31,7 +34,10 @@ impl Machine {
     }
 
     pub fn get_memory(&self, addr: usize) -> BigInt {
-        self.memory.get(&addr).cloned().unwrap_or_else(|| BigInt::from(0))
+        self.memory
+            .get(&addr)
+            .cloned()
+            .unwrap_or_else(|| BigInt::from(0))
     }
 
     pub fn set_memory(&mut self, addr: usize, value: BigInt) {
@@ -57,7 +63,9 @@ impl Machine {
     }
 
     pub fn get_memory_view(&self) -> Vec<(usize, BigInt)> {
-        let mut cells: Vec<(usize, BigInt)> = self.memory.iter()
+        let mut cells: Vec<(usize, BigInt)> = self
+            .memory
+            .iter()
             .map(|(addr, value)| (*addr, value.clone()))
             .collect();
         cells.sort_by_key(|(addr, _)| *addr);

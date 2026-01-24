@@ -1,6 +1,6 @@
-use std::collections::HashMap;
-use crate::instruction::Instruction;
 use crate::error::{RamError, Result};
+use crate::instruction::Instruction;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
 pub struct Program {
@@ -48,6 +48,9 @@ impl Program {
             }
         }
 
-        Ok(Program { instructions, labels })
+        Ok(Program {
+            instructions,
+            labels,
+        })
     }
 }
