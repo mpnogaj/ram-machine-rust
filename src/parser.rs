@@ -37,12 +37,15 @@ impl Program {
 
         for instruction in instructions.iter() {
             match instruction {
-                Instruction::Jump(label) | Instruction::Jgtz(label) | Instruction::Jzero(label) => {
-                    if let Some(&target_line) = label_to_line.get(label) {
-                        labels.insert(label.clone(), target_line);
-                    } else {
-                        return Err(RamError::LabelNotFound(label.clone()));
+                Instruction::Jump(target) | Instruction::Jgtz(target) | Instruction::Jzero(target) => {
+                    if let crate::instruction::JumpTarget::Label(label) = target {
+                        if let Some(&target_line) = label_to_line.get(label) {
+                            labels.insert(label.clone(), target_line);
+                        } else {
+                            return Err(RamError::LabelNotFound(label.clone()));
+                        }
                     }
+                    // Operand-based jumps are resolved at runtime, no need to validate here
                 }
                 _ => {}
             }

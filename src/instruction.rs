@@ -1,6 +1,12 @@
 use crate::operand::Operand;
 
 #[derive(Debug, Clone, PartialEq)]
+pub enum JumpTarget {
+    Label(String),
+    Operand(Operand),
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum Instruction {
     Load(Operand),
     Store(usize),
@@ -12,9 +18,9 @@ pub enum Instruction {
     Read(usize),
     ReadIndirect(usize),
     Write(Operand),
-    Jump(String),
-    Jgtz(String),
-    Jzero(String),
+    Jump(JumpTarget),
+    Jgtz(JumpTarget),
+    Jzero(JumpTarget),
     Halt,
     Noop,
 }
@@ -145,21 +151,39 @@ impl Instruction {
             }
             "JUMP" => {
                 if args.is_empty() {
-                    return Some(Err("JUMP requires a label".to_string()));
+                    return Some(Err("JUMP requires a label or operand".to_string()));
                 }
-                Instruction::Jump(args[0].to_string())
+                let target = if let Ok(op) = Operand::parse(args[0]) {
+                    JumpTarget::Operand(op)
+                } else {
+                    // If it doesn't parse as an operand, treat it as a label
+                    JumpTarget::Label(args[0].to_string())
+                };
+                Instruction::Jump(target)
             }
             "JGTZ" => {
                 if args.is_empty() {
-                    return Some(Err("JGTZ requires a label".to_string()));
+                    return Some(Err("JGTZ requires a label or operand".to_string()));
                 }
-                Instruction::Jgtz(args[0].to_string())
+                let target = if let Ok(op) = Operand::parse(args[0]) {
+                    JumpTarget::Operand(op)
+                } else {
+                    // If it doesn't parse as an operand, treat it as a label
+                    JumpTarget::Label(args[0].to_string())
+                };
+                Instruction::Jgtz(target)
             }
             "JZERO" => {
                 if args.is_empty() {
-                    return Some(Err("JZERO requires a label".to_string()));
+                    return Some(Err("JZERO requires a label or operand".to_string()));
                 }
-                Instruction::Jzero(args[0].to_string())
+                let target = if let Ok(op) = Operand::parse(args[0]) {
+                    JumpTarget::Operand(op)
+                } else {
+                    // If it doesn't parse as an operand, treat it as a label
+                    JumpTarget::Label(args[0].to_string())
+                };
+                Instruction::Jzero(target)
             }
             "HALT" => Instruction::Halt,
             _ => {

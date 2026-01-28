@@ -1,5 +1,5 @@
 use crate::error::{RamError, Result};
-use crate::instruction::Instruction;
+use crate::instruction::{Instruction, JumpTarget};
 use crate::machine::Machine;
 use crate::operand::Operand;
 use crate::parser::Program;
@@ -137,36 +137,24 @@ impl Interpreter {
                 self.machine.write_output(value);
                 Ok(ControlFlow::Continue)
             }
-            Instruction::Jump(label) => {
-                let target = *self
-                    .program
-                    .labels
-                    .get(label)
-                    .ok_or_else(|| RamError::LabelNotFound(label.clone()))?;
-                Ok(ControlFlow::Jump(target))
+            Instruction::Jump(target) => {
+                let line = self.resolve_jump_target(target)?;
+                Ok(ControlFlow::Jump(line))
             }
-            Instruction::Jgtz(label) => {
+            Instruction::Jgtz(target) => {
                 let acc = self.machine.get_accumulator();
                 if acc > BigInt::from(0) {
-                    let target = *self
-                        .program
-                        .labels
-                        .get(label)
-                        .ok_or_else(|| RamError::LabelNotFound(label.clone()))?;
-                    Ok(ControlFlow::Jump(target))
+                    let line = self.resolve_jump_target(target)?;
+                    Ok(ControlFlow::Jump(line))
                 } else {
                     Ok(ControlFlow::Continue)
                 }
             }
-            Instruction::Jzero(label) => {
+            Instruction::Jzero(target) => {
                 let acc = self.machine.get_accumulator();
                 if acc == BigInt::from(0) {
-                    let target = *self
-                        .program
-                        .labels
-                        .get(label)
-                        .ok_or_else(|| RamError::LabelNotFound(label.clone()))?;
-                    Ok(ControlFlow::Jump(target))
+                    let line = self.resolve_jump_target(target)?;
+                    Ok(ControlFlow::Jump(line))
                 } else {
                     Ok(ControlFlow::Continue)
                 }
@@ -184,6 +172,22 @@ impl Interpreter {
                 let indirect_addr = self.machine.get_memory(*addr);
                 let indirect_addr_usize = bigint_to_usize(&indirect_addr)?;
                 Ok(self.machine.get_memory(indirect_addr_usize))
+            }
+        }
+    }
+
+    fn resolve_jump_target(&self, target: &JumpTarget) -> Result<usize> {
+        match target {
+            JumpTarget::Label(label) => {
+                self.program
+                    .labels
+                    .get(label)
+                    .copied()
+                    .ok_or_else(|| RamError::LabelNotFound(label.clone()))
+            }
+            JumpTarget::Operand(operand) => {
+                let value = self.resolve_operand(operand)?;
+                bigint_to_usize(&value)
             }
         }
     }

@@ -10,27 +10,11 @@
     <h1>RAM Machine Interpreter</h1>
     
     <div class="container">
-        <div class="panel">
-            <label for="program">Program (RAM Code):</label>
-            <div class="program-editor">
-                <div class="program-lines">
-                    <div class="line-numbers" id="lineNumbers"></div>
-                    <textarea id="program" spellcheck="false" placeholder="READ 0&#10;READ 1&#10;ADD 1&#10;WRITE 0"></textarea>
-                </div>
-            </div>
-        </div>
-        
-        <div class="panel">
-            <label for="input">Input Tape (numbers separated by whitespace):</label>
-            <textarea id="input" spellcheck="false" placeholder="5 3"></textarea>
-        </div>
-        
+        <!-- Controls -->
         <div class="panel full-width">
-            <div style="display: flex; gap: 10px;">
+            <div class="debug-controls">
                 <button id="runBtn" style="flex: 1;">Run Program</button>
                 <button id="runFullSpeedBtn" style="flex: 1;">Run Full Speed</button>
-            </div>
-            <div class="debug-controls">
                 <button id="stepBtn" class="btn-step" disabled>Step</button>
                 <button id="continueBtn" class="btn-continue" disabled>Continue</button>
                 <button id="stopBtn" class="btn-stop" disabled>Stop</button>
@@ -40,30 +24,78 @@
             <div id="info" class="info" style="display: none;"></div>
         </div>
         
+        <!-- Input Tape -->
+        <div class="panel full-width">
+            <label for="input">Input Tape (numbers separated by whitespace):</label>
+            <textarea id="input" spellcheck="false"></textarea>
+        </div>
+        
+        <!-- Memory View and Code Editor side by side -->
+        <div class="panel-side-by-side">
+            <div class="panel">
+                <label>Memory View:</label>
+                <div id="memory" class="memory-view">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th class="address-col">Address</th>
+                                <th class="value-col">Value</th>
+                            </tr>
+                        </thead>
+                        <tbody id="memoryBody">
+                            <tr>
+                                <td colspan="2" style="text-align: center; padding: 20px; color: #999;">
+                                    No memory data. Run a program to see memory contents.
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            
+            <div class="panel">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <label for="program" style="margin-bottom: 0;">Program (RAM Code):</label>
+                    <div>
+                        <button id="toggleEditorMode" class="btn-toggle" style="width: auto; margin: 0; padding: 6px 12px; font-size: 14px;">Switch to Text Mode</button>
+                    </div>
+                </div>
+                <div id="textEditorContainer" style="display: none;">
+                    <div class="program-editor">
+                        <div class="program-lines">
+                            <div class="line-numbers" id="lineNumbers"></div>
+                            <textarea id="program" spellcheck="false"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div id="visualEditorContainer">
+                    <div class="visual-editor">
+                        <div class="editor-table-wrapper">
+                            <table class="editor-table">
+                                <thead>
+                                    <tr>
+                                        <th class="col-breakpoint"></th>
+                                        <th class="col-label">Label</th>
+                                        <th class="col-command">Command</th>
+                                        <th class="col-argument">Argument</th>
+                                        <th class="col-comment">Comment</th>
+                                        <th class="col-action"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="visualEditorLines">
+                                </tbody>
+                            </table>
+                        </div>
+                        <button id="addLineBtn" class="btn-add-line">+ Add Line</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Output Tape at bottom -->
         <div class="panel full-width">
             <label for="output">Output Tape:</label>
             <div id="output" class="output">No output yet. Run a program to see results.</div>
-        </div>
-        
-        <div class="panel full-width">
-            <label>Memory View:</label>
-            <div id="memory" class="memory-view">
-                <table>
-                    <thead>
-                        <tr>
-                            <th class="address-col">Address</th>
-                            <th class="value-col">Value</th>
-                        </tr>
-                    </thead>
-                    <tbody id="memoryBody">
-                        <tr>
-                            <td colspan="2" style="text-align: center; padding: 20px; color: #999;">
-                                No memory data. Run a program to see memory contents.
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
         </div>
     </div>
 

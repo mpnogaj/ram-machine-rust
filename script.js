@@ -117,7 +117,11 @@ function toggleBreakpoint(line) {
             sendWorkerMessage('set_breakpoint', { line }).catch(e => console.error(e));
         }
     }
-    updateLineNumbers();
+    if (editorMode === 'visual') {
+        updateVisualEditorBreakpoints();
+    } else {
+        updateLineNumbers();
+    }
     if (isDebugging && worker && workerReady) {
         refreshDebugView();
     }
@@ -134,13 +138,25 @@ function refreshCurrentLine(currentLine) {
         lineInfo.textContent = `Current line: ${currentLine + 1}`;
         lineInfo.style.display = 'block';
         
-        const lineNumbers = document.querySelectorAll('.line-number');
-        lineNumbers.forEach((ln, idx) => {
-            ln.classList.remove('current');
-            if (idx === currentLine) {
-                ln.classList.add('current');
-            }
-        });
+        if (editorMode === 'visual') {
+            // Highlight in visual editor
+            const editorLines = document.querySelectorAll('#visualEditorLines tr');
+            editorLines.forEach((line, idx) => {
+                line.classList.remove('current');
+                if (idx === currentLine) {
+                    line.classList.add('current');
+                }
+            });
+        } else {
+            // Highlight in text editor
+            const lineNumbers = document.querySelectorAll('.line-number');
+            lineNumbers.forEach((ln, idx) => {
+                ln.classList.remove('current');
+                if (idx === currentLine) {
+                    ln.classList.add('current');
+                }
+            });
+        }
     }
 }
 
@@ -218,7 +234,17 @@ async function runProgramInternal(ignoreBreakpoints = false) {
     try {
         initWorker();
         
-        const programText = document.getElementById('program').value;
+        // Get program text from appropriate editor
+        let programText;
+        if (editorMode === 'visual') {
+            const visualLines = getVisualEditorLines();
+            programText = convertVisualToText(visualLines);
+            // Also update the hidden textarea for consistency
+            document.getElementById('program').value = programText;
+        } else {
+            programText = document.getElementById('program').value;
+        }
+        
         const inputText = document.getElementById('input').value;
 
         if (!programText.trim()) {
@@ -371,6 +397,343 @@ window.stopProgram = async function() {
     }
 };
 
+let editorMode = 'visual'; // 'visual' or 'text'
+
+const COMMANDS = [
+    { value: '', label: '' },
+    { value: 'LOAD', label: 'LOAD', needsArg: 'operand' },
+    { value: 'STORE', label: 'STORE', needsArg: 'address' },
+    { value: 'ADD', label: 'ADD', needsArg: 'operand' },
+    { value: 'SUB', label: 'SUB', needsArg: 'operand' },
+    { value: 'MULT', label: 'MULT', needsArg: 'operand' },
+    { value: 'DIV', label: 'DIV', needsArg: 'operand' },
+    { value: 'READ', label: 'READ', needsArg: 'address' },
+    { value: 'WRITE', label: 'WRITE', needsArg: 'operand' },
+    { value: 'JUMP', label: 'JUMP', needsArg: 'label' },
+    { value: 'JGTZ', label: 'JGTZ', needsArg: 'label' },
+    { value: 'JZERO', label: 'JZERO', needsArg: 'label' },
+    { value: 'HALT', label: 'HALT', needsArg: false },
+];
+
+function parseTextToVisual(text) {
+    const lines = text.split('\n');
+    const visualLines = [];
+    
+    for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) {
+            // Comment line or empty line
+            if (trimmed.startsWith('#')) {
+                visualLines.push({
+                    label: '',
+                    command: '',
+                    argument: '',
+                    comment: trimmed.substring(1).trim()
+                });
+            } else {
+                visualLines.push({
+                    label: '',
+                    command: '',
+                    argument: '',
+                    comment: ''
+                });
+            }
+            continue;
+        }
+        
+        // Parse instruction line
+        let label = '';
+        let command = '';
+        let argument = '';
+        let comment = '';
+        
+        // Extract comment first
+        let commentIndex = trimmed.indexOf('#');
+        let instructionPart = trimmed;
+        if (commentIndex !== -1) {
+            comment = trimmed.substring(commentIndex + 1).trim();
+            instructionPart = trimmed.substring(0, commentIndex).trim();
+        }
+        
+        // Parse instruction part (without comment)
+        if (!instructionPart) {
+            // Only comment, no instruction
+            visualLines.push({ label, command, argument, comment });
+            continue;
+        }
+        
+        const parts = instructionPart.split(/\s+/);
+        
+        if (parts[0].endsWith(':')) {
+            label = parts[0].slice(0, -1);
+            if (parts.length > 1) {
+                command = parts[1].trim().toUpperCase();
+                argument = parts.slice(2).join(' ');
+            }
+        } else {
+            command = parts[0].trim().toUpperCase();
+            argument = parts.slice(1).join(' ');
+        }
+        
+        visualLines.push({ label, command, argument, comment });
+    }
+    
+    return visualLines.length > 0 ? visualLines : [{ label: '', command: '', argument: '', comment: '' }];
+}
+
+function convertVisualToText(visualLines) {
+    const lines = [];
+    
+    for (const line of visualLines) {
+        if (!line.command && !line.comment && !line.label) {
+            // Empty line
+            lines.push('');
+            continue;
+        }
+        
+        let textLine = '';
+        
+        if (line.label) {
+            textLine += line.label + ':';
+        }
+        
+        if (line.command) {
+            if (textLine) textLine += ' ';
+            textLine += line.command;
+        }
+        
+        if (line.argument) {
+            if (textLine) textLine += ' ';
+            textLine += line.argument;
+        }
+        
+        if (line.comment) {
+            if (textLine) textLine += ' ';
+            textLine += '# ' + line.comment;
+        }
+        
+        lines.push(textLine);
+    }
+    
+    return lines.join('\n');
+}
+
+function getVisualEditorLines() {
+    const container = document.getElementById('visualEditorLines');
+    const lines = [];
+    
+    for (const row of container.children) {
+        const labelInput = row.querySelector('.col-label input');
+        const commandSelect = row.querySelector('.col-command select');
+        const argumentInput = row.querySelector('.col-argument input');
+        const commentInput = row.querySelector('.col-comment input');
+        
+        lines.push({
+            label: labelInput ? labelInput.value.trim() : '',
+            command: commandSelect ? commandSelect.value : '',
+            argument: argumentInput ? argumentInput.value.trim() : '',
+            comment: commentInput ? commentInput.value.trim() : ''
+        });
+    }
+    
+    return lines;
+}
+
+function updateProgramFromVisual() {
+    const visualLines = getVisualEditorLines();
+    const text = convertVisualToText(visualLines);
+    document.getElementById('program').value = text;
+    updateLineNumbers();
+}
+
+function createEditorLine(lineData = { label: '', command: '', argument: '', comment: '' }, index = -1) {
+    const row = document.createElement('tr');
+    //row.classList.add('editor-line');
+    row.classList.add('visual-editor-line');
+    if (index !== -1) {
+        row.dataset.index = index;
+        if (breakpoints.has(index)) {
+            row.classList.add('breakpoint');
+        }
+    }
+    
+    // Add click handler for breakpoint toggling (double-click)
+    if (index !== -1) {
+        row.title = 'Double-click to toggle breakpoint';
+        row.addEventListener('dblclick', () => {
+            toggleBreakpoint(index);
+        });
+    }
+    
+    // Breakpoint indicator column
+    const breakpointCell = document.createElement('td');
+    breakpointCell.className = 'editor-col-breakpoint';
+    if (index !== -1) {
+        breakpointCell.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleBreakpoint(index);
+        });
+        breakpointCell.style.cursor = 'pointer';
+    }
+    const breakpointIndicator = document.createElement('div');
+    breakpointIndicator.className = 'breakpoint-indicator';
+    breakpointIndicator.title = 'Click to toggle breakpoint';
+    breakpointCell.appendChild(breakpointIndicator);
+    row.appendChild(breakpointCell);
+    
+    // Label column
+    const labelCell = document.createElement('td');
+    labelCell.className = 'col-label';
+    const labelInput = document.createElement('input');
+    labelInput.type = 'text';
+    labelInput.placeholder = 'label';
+    labelInput.value = lineData.label || '';
+    labelInput.spellcheck = false;
+    labelInput.addEventListener('input', updateProgramFromVisual);
+    labelCell.appendChild(labelInput);
+    row.appendChild(labelCell);
+    
+    // Command column
+    const commandCell = document.createElement('td');
+    commandCell.className = 'col-command';
+    const commandSelect = document.createElement('select');
+    COMMANDS.forEach(cmd => {
+        const option = document.createElement('option');
+        option.value = cmd.value;
+        option.textContent = cmd.label;
+        if (cmd.value === lineData.command) {
+            option.selected = true;
+        }
+        commandSelect.appendChild(option);
+    });
+    commandSelect.addEventListener('change', (e) => {
+        const selectedCmd = COMMANDS.find(c => c.value === e.target.value);
+        const argInput = row.querySelector('.col-argument input');
+        if (argInput) {
+            if (!selectedCmd || !selectedCmd.needsArg) {
+                argInput.placeholder = '';
+                argInput.disabled = true;
+                argInput.value = ''; // Clear argument for commands that don't need it
+            } else {
+                argInput.disabled = false;
+                if (selectedCmd.needsArg === 'operand') {
+                    argInput.placeholder = '=value, addr, or ^addr';
+                } else if (selectedCmd.needsArg === 'address') {
+                    argInput.placeholder = 'addr or ^addr';
+                } else if (selectedCmd.needsArg === 'label') {
+                    argInput.placeholder = 'label name';
+                }
+            }
+        }
+        updateProgramFromVisual();
+    });
+    commandCell.appendChild(commandSelect);
+    row.appendChild(commandCell);
+    
+    // Argument column
+    const argumentCell = document.createElement('td');
+    argumentCell.className = 'col-argument';
+    const argumentInput = document.createElement('input');
+    argumentInput.type = 'text';
+    argumentInput.value = lineData.argument || '';
+    argumentInput.spellcheck = false;
+    const selectedCmd = COMMANDS.find(c => c.value === lineData.command);
+    if (selectedCmd && selectedCmd.needsArg) {
+        if (selectedCmd.needsArg === 'operand') {
+            argumentInput.placeholder = '=value, addr, or ^addr';
+        } else if (selectedCmd.needsArg === 'address') {
+            argumentInput.placeholder = 'addr or ^addr';
+        } else if (selectedCmd.needsArg === 'label') {
+            argumentInput.placeholder = 'label name';
+        }
+    } else {
+        argumentInput.disabled = true;
+    }
+    argumentInput.addEventListener('input', updateProgramFromVisual);
+    argumentCell.appendChild(argumentInput);
+    row.appendChild(argumentCell);
+    
+    // Comment column
+    const commentCell = document.createElement('td');
+    commentCell.className = 'col-comment';
+    const commentInput = document.createElement('input');
+    commentInput.type = 'text';
+    commentInput.placeholder = 'comment';
+    commentInput.value = lineData.comment || '';
+    commentInput.spellcheck = false;
+    commentInput.addEventListener('input', updateProgramFromVisual);
+    commentCell.appendChild(commentInput);
+    row.appendChild(commentCell);
+    
+    // Action column
+    const actionCell = document.createElement('td');
+    actionCell.className = 'col-action';
+    const deleteBtn = document.createElement('button');
+    deleteBtn.textContent = '×';
+    deleteBtn.title = 'Delete line';
+    deleteBtn.addEventListener('click', () => {
+        row.remove();
+        updateProgramFromVisual();
+    });
+    actionCell.appendChild(deleteBtn);
+    row.appendChild(actionCell);
+    
+    return row;
+}
+
+function renderVisualEditor(text) {
+    const container = document.getElementById('visualEditorLines');
+    container.innerHTML = '';
+    
+    const visualLines = parseTextToVisual(text);
+    visualLines.forEach((lineData, index) => {
+        const row = createEditorLine(lineData, index);
+        container.appendChild(row);
+    });
+    
+    // Update breakpoint visual state
+    updateVisualEditorBreakpoints();
+}
+
+function updateVisualEditorBreakpoints() {
+    if (editorMode !== 'visual') return;
+    
+    const editorLines = document.querySelectorAll('#visualEditorLines tr');
+    editorLines.forEach((line) => {
+        const index = parseInt(line.dataset.index);
+        if (!isNaN(index) && breakpoints.has(index)) {
+            line.classList.add('breakpoint');
+        } else {
+            line.classList.remove('breakpoint');
+        }
+    });
+}
+
+function switchEditorMode() {
+    if (editorMode === 'visual') {
+        // Switch to text mode
+        const visualLines = getVisualEditorLines();
+        const text = convertVisualToText(visualLines);
+        document.getElementById('program').value = text;
+        
+        document.getElementById('visualEditorContainer').style.display = 'none';
+        document.getElementById('textEditorContainer').style.display = 'block';
+        document.getElementById('toggleEditorMode').textContent = 'Switch to Visual Mode';
+        editorMode = 'text';
+        updateLineNumbers();
+    } else {
+        // Switch to visual mode
+        const text = document.getElementById('program').value;
+        renderVisualEditor(text);
+        
+        document.getElementById('textEditorContainer').style.display = 'none';
+        document.getElementById('visualEditorContainer').style.display = 'block';
+        document.getElementById('toggleEditorMode').textContent = 'Switch to Text Mode';
+        editorMode = 'visual';
+    }
+}
+
 function setupEventListeners() {
     document.getElementById('program').addEventListener('input', updateLineNumbers);
     document.getElementById('runBtn').addEventListener('click', runProgram);
@@ -378,6 +741,14 @@ function setupEventListeners() {
     document.getElementById('stepBtn').addEventListener('click', stepProgram);
     document.getElementById('continueBtn').addEventListener('click', continueProgram);
     document.getElementById('stopBtn').addEventListener('click', stopProgram);
+    document.getElementById('toggleEditorMode').addEventListener('click', switchEditorMode);
+    document.getElementById('addLineBtn').addEventListener('click', () => {
+        const container = document.getElementById('visualEditorLines');
+        const index = container.children.length;
+        const row = createEditorLine({ label: '', command: '', argument: '', comment: '' }, index);
+        container.appendChild(row);
+        updateProgramFromVisual();
+    });
 }
 
 window.addEventListener('load', async () => {
@@ -386,7 +757,14 @@ window.addEventListener('load', async () => {
         initWorker();
         document.getElementById('info').textContent = 'WASM module loading in background worker...';
         document.getElementById('info').style.display = 'block';
-        updateLineNumbers();
+        
+        // Initialize visual editor with default content
+        const defaultText = document.getElementById('program').value || '';
+        if (editorMode === 'visual') {
+            renderVisualEditor(defaultText);
+        } else {
+            updateLineNumbers();
+        }
         
         setTimeout(() => {
             document.getElementById('info').textContent = 'WASM module loaded successfully. Ready to run programs.';
