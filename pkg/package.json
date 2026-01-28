@@ -1,0 +1,15 @@
+{
+  "name": "ram-machine",
+  "type": "module",
+  "version": "0.1.0",
+  "files": [
+    "ram_machine_bg.wasm",
+    "ram_machine.js",
+    "ram_machine.d.ts"
+  ],
+  "main": "ram_machine.js",
+  "types": "ram_machine.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}
