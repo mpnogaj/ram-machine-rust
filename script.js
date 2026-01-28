@@ -734,6 +734,62 @@ function switchEditorMode() {
     }
 }
 
+function getCurrentProgramText() {
+    if (editorMode === 'visual') {
+        const visualLines = getVisualEditorLines();
+        return convertVisualToText(visualLines);
+    } else {
+        return document.getElementById('program').value;
+    }
+}
+
+async function downloadProgram() {
+    const programText = getCurrentProgramText();
+    
+    // Try to use File System Access API for better UX (requires HTTPS or localhost)
+    if ('showSaveFilePicker' in window) {
+        try {
+            const fileHandle = await window.showSaveFilePicker({
+                suggestedName: 'program.ram',
+                types: [{
+                    description: 'RAM Machine Program',
+                    accept: { 'text/plain': ['.ram'] }
+                }]
+            });
+            const writable = await fileHandle.createWritable();
+            await writable.write(programText);
+            await writable.close();
+            // Show success message
+            const infoDiv = document.getElementById('info');
+            infoDiv.textContent = 'File saved successfully!';
+            infoDiv.style.display = 'block';
+            setTimeout(() => {
+                infoDiv.style.display = 'none';
+            }, 3000);
+            return;
+        } catch (err) {
+            // User cancelled - don't proceed with fallback
+            if (err.name === 'AbortError') {
+                return;
+            }
+            // API failed for other reasons, fall back to download method
+            console.warn('File System Access API failed, using fallback:', err);
+        }
+    }
+    
+    // Fallback: use download attribute method
+    const blob = new Blob([programText], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'program.ram';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
+
 function setupEventListeners() {
     document.getElementById('program').addEventListener('input', updateLineNumbers);
     document.getElementById('runBtn').addEventListener('click', runProgram);
@@ -741,6 +797,7 @@ function setupEventListeners() {
     document.getElementById('stepBtn').addEventListener('click', stepProgram);
     document.getElementById('continueBtn').addEventListener('click', continueProgram);
     document.getElementById('stopBtn').addEventListener('click', stopProgram);
+    document.getElementById('downloadBtn').addEventListener('click', downloadProgram);
     document.getElementById('toggleEditorMode').addEventListener('click', switchEditorMode);
     document.getElementById('addLineBtn').addEventListener('click', () => {
         const container = document.getElementById('visualEditorLines');
